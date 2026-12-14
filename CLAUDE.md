@@ -298,7 +298,11 @@ is `Brand.l2`, the Tezos X logos are resources, and a change draws the dashboard
 upstream's `.id(branding)`), Etherlink 8.0 (Receive's EVM side offered again, "EVM" in its
 chain dropdown, Bridge withdrawals from Etherlink to Tezos), `TransferTokenSheet` and
 `TransferDomainSheet` (right-click Transfer… on the Assets and Domains tabs; their "To" field
-is `RecipientField`) and `MoveAssetsSheet` (burger menu under Bridge). Send, Staking (delegate), Faucet, Import, Create, the multisig sheets,
+is `RecipientField`) and `MoveAssetsSheet` (burger menu under Bridge), and 0.9.21–0.9.23:
+Layer 2 on by default for Mainnet and Shadownet, with upstream's once-only
+`AppState.turnLayer2OnOnce` (all model code, compiled as it is), and the header's Tezos Domains
+names cut in the middle with the full name as a tooltip (`WalletIdentityView`); upstream's
+other header and Settings logo fixes were SwiftUI layout the GTK views already had. Send, Staking (delegate), Faucet, Import, Create, the multisig sheets,
 the Bridge deposit, the Etherlink alias link, Send on Etherlink and a dApp on Shadownet's Layer 2
 (`tezosx-shadownet`: refused with Layer 2 off, then paired and an operation approved) have been
 run against Shadownet; NFT Transfer/Burn and Etherlink governance have only been looked at, not run with

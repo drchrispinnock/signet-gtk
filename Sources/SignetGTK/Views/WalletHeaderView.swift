@@ -67,7 +67,12 @@ final class WalletIdentityView {
                 .tooltip("A paper key held in memory only. It is not in the wallet directory or any backup and is forgotten when Signet quits. Use Remember key… in the menu to keep it."))
         }
         tags.setChildren(tagWidgets)
-        domains.setChildren(model.domains.map { UI.label($0, classes: ["dim-label"]) })
+        // A long name is cut in the middle rather than widening the window (upstream 0.9.23).
+        domains.setChildren(model.domains.map { domain in
+            let label = UI.label(domain, classes: ["dim-label"]).tooltip(domain)
+            gtk_label_set_ellipsize(label.opaque, PANGO_ELLIPSIZE_MIDDLE)
+            return label
+        })
         updatePicker(selected: wallet)
     }
 
