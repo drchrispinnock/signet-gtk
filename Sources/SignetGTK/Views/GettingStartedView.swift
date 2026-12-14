@@ -2,7 +2,7 @@ import CAdwaita
 import CWebKit
 import Foundation
 
-/// Help > Getting Started: the book's Getting Started chapter (`manuscript/110-starting.md` and
+/// Help > Getting Started: the book's Getting Started chapter (upstream's copy of `110-starting.md` and
 /// its screenshots, bundled with the app) rendered by `Markua` and shown in a window of its own,
 /// as upstream's `GettingStartedView` (a `Window` scene there). Links within the chapter
 /// scroll; every other link opens in the browser. The page runs no JavaScript.

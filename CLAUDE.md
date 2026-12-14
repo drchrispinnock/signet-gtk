@@ -257,7 +257,8 @@ app share the module; upstream's types are `internal`, so they must). The produc
   is upstream's `OperationsMenuItems`: the burger menu, its window actions and shortcuts, and the
   list of sheets with their `isPresenting…` flags. `WalletHomeView.makeSheet` builds the sheet
   for a flag; a flag with no sheet there shows a toast ("… is not available on Linux yet.") and
-  is lowered. The dApp request sheet follows `model.dapps.current`; Settings has no model flag
+  is lowered. The dApp request sheet follows `model.dapps.current`, and the WalletConnect
+  proposal and request sheets `model.walletConnect.current`; Settings has no model flag
   and is opened through `Operations.presentSettings`.
 - `Sources/SignetGTK/App`: `SignetApp` (upstream's `makeModel`, the `AdwApplication`, unique per
   session over D-Bus like `LSMultipleInstancesProhibited`), `Style` (the CSS for looks
@@ -268,7 +269,7 @@ Done so far: the window, the welcome screen, the launch disclaimer, the dashboar
 `DelegateRowView`, `AccountNotOnChainView`, `ActivityTabsView` with `LayerToggles`), every layer 1
 sheet (Create, Import, Connect Ledger, Rename, Export secret key, Proof of possession, Add
 address, Remember key, Forget, Send, Receive, Staking, Baking, Governance, Faucet, Buy with its
-in-app `BuyWebView`, Networks, Settings, the four multisig sheets, Connect to a dApp and the dApp
+in-app `BuyWebView`, Networks, Settings, the four multisig sheets, the dApps sheet and the dApp
 request sheet), Etherlink (`ChainSidePicker` and the Etherlink side of Send and Receive with the
 alias link, the Receive side switched off with upstream's `EtherlinkAlias.isOffered` since 0.9.16
 because Etherlink 8.0 changes the alias derivation, `BridgeSheet`, the Layer 2 rows of Networks with `SettingField`, the Etherlink tab of
@@ -298,7 +299,20 @@ is `Brand.l2`, the Tezos X logos are resources, and a change draws the dashboard
 upstream's `.id(branding)`), Etherlink 8.0 (Receive's EVM side offered again, "EVM" in its
 chain dropdown, Bridge withdrawals from Etherlink to Tezos), `TransferTokenSheet` and
 `TransferDomainSheet` (right-click Transfer… on the Assets and Domains tabs; their "To" field
-is `RecipientField`) and `MoveAssetsSheet` (burger menu under Bridge). Send, Staking (delegate), Faucet, Import, Create, the multisig sheets,
+is `RecipientField`) and `MoveAssetsSheet` (burger menu under Bridge), and 0.9.21–0.9.23:
+Layer 2 on by default for Mainnet and Shadownet, with upstream's once-only
+`AppState.turnLayer2OnOnce` (all model code, compiled as it is), and the header's Tezos Domains
+names cut in the middle with the full name as a tooltip (`WalletIdentityView`); upstream's
+other header and Settings logo fixes were SwiftUI layout the GTK views already had, and
+0.9.24: WalletConnect for EVM dApps on the Layer 2 (`DAppsSheet`, one sheet for both kinds of
+code, replacing `ConnectDAppSheet`; `WalletConnectSheets.swift` with the proposal and request
+sheets; the dashboard's `DAppConnectingNotice`, since a `signet://` link or a scanned code now
+pairs without a sheet), Send on Etherlink to a 0x address, Receive's EVM address in EIP-55
+case, Settings' "Show EVM address" (`Experimental.showsEVMAddress`, read by the header alone),
+inline `data:` NFT artwork (`ImageLoader`), and Getting Started's chapter from upstream's
+`Signet/Resources/GettingStarted`. The relay socket is upstream's `URLSessionBridgeWebSocket`
+over swift-corelibs-foundation's `URLSessionWebSocketTask` (libcurl's WebSockets), which off
+the Mac shares one long-lived session. Send, Staking (delegate), Faucet, Import, Create, the multisig sheets,
 the Bridge deposit, the Etherlink alias link, Send on Etherlink and a dApp on Shadownet's Layer 2
 (`tezosx-shadownet`: refused with Layer 2 off, then paired and an operation approved) have been
 run against Shadownet; NFT Transfer/Burn and Etherlink governance have only been looked at, not run with
@@ -341,8 +355,9 @@ AirGap panel has only been looked at (no camera or Vault here), not signed with.
   `launch http signer … -p 16732`); `SIGNET_REMOTE_SIGNERS=tcp://127.0.0.1:17732/tz1…,…` runs
   `RemoteSignerLiveTests`. `SignetGTKTests/RemoteSignerSocketTests` use a pretend signer instead.
 - Getting Started (`Views/GettingStartedView.swift`): a window of its own with a WebKitGTK view,
-  JavaScript off, showing `manuscript/110-starting.md` rendered by upstream's `Markua` with its
-  pictures; both are copied as resources and read from `Bundle.module`. Upstream's bundle test
+  JavaScript off, showing upstream's copy of the chapter (`Signet/Resources/GettingStarted/110-starting.md`,
+  with `110/` and `120/` beside it; the book's manuscript left upstream's repository in 0.9.24)
+  rendered by upstream's `Markua` with its pictures; both are copied as resources and read from `Bundle.module`. Upstream's bundle test
   reads `Bundle.main` and is behind `#if canImport(AppKit)`; `GettingStartedBundleTests` checks
   the port's bundle.
 - Trying Scan QR code without a camera: make `CameraWatcher`'s report `true` for the run (do not
@@ -424,9 +439,17 @@ avoid too:
 - `signet://` pairing links: the desktop entry declares `x-scheme-handler/signet` (`Exec=signet-gtk %u`)
   and the app is `G_APPLICATION_HANDLES_OPEN`; its `open` signal hands each URI to upstream's
   `handleIncomingURL`, and a second launch passes the link to the running Signet over D-Bus.
+  Since 0.9.24 a link (Octez Connect, or WalletConnect's `signet://wc?uri=…`) pairs at once with
+  no sheet, and the dashboard says it is connecting until the dApp's request opens.
   To try pairing without a real dApp, a page loading `@tezos-x/octez.connect-sdk`'s
   `octez.connect.min.js` in headless Chrome can create a `DAppClient` and take the code from its
   `PAIR_INIT` event (`p2pPeerInfo`), then `requestPermissions()`.
+- WalletConnect's Reown project id: the Mac reads it from `Info.plist`; off the Mac upstream
+  uses the same id (`WalletConnect.projectID` under `#if !canImport(AppKit)`), which
+  `SIGNET_WALLETCONNECT_PROJECT_ID` replaces (empty: none, and nothing pairs). dApps are told
+  Signet is "A Tezos wallet" rather than one "for macOS", and the relay's user agent names
+  `linux` or `bsd`. The version in the user agent is `0`: a SwiftPM build has no
+  `CFBundleShortVersionString` (as with the recovery sheet).
 - Preferences are written at once (`UserDefaults.synchronize()`): swift-corelibs-foundation only
   flushes them at a clean exit otherwise.
 - The window's content scrolls as a whole; the activity lists grow inside it rather than

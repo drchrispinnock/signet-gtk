@@ -1,4 +1,5 @@
 import CAdwaita
+import Crypto
 import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
@@ -66,7 +67,8 @@ actor ImageLoader {
     /// give many tokens one generic thumbnail, and once it is on disk it must not become
     /// every such token's tile.
     func image(for candidates: [URL], maxPixelSize: Int = 400) async -> PlatformImage? {
-        guard let key = candidates.first?.absoluteString else { return nil }
+        guard let first = candidates.first else { return nil }
+        let key = Self.cacheKey(for: first)
         if let cached = cache.object(forKey: key as NSString) { return cached }
         if let task = inFlight[key] { return await task.value }
 
@@ -78,6 +80,11 @@ actor ImageLoader {
             var tooLarge: [IPFS.ContentPath] = []
             for url in candidates {
                 guard !Task.isCancelled else { return nil }
+                // An inline image is decoded where it is: no request, no disk cache.
+                if DataURI.isDataURL(url) {
+                    if let inline = DataURI(url: url), let image = Self.downsample(inline.data, maxPixelSize: maxPixelSize) { return image }
+                    continue
+                }
                 guard EndpointPolicy.isPublicHTTPS(url) else { continue }
                 // This image already on disk, from whichever gateway, needs no request.
                 if let disk = self.disk, let image = disk.image(for: url, maxPixelSize: maxPixelSize) { return image }
@@ -104,6 +111,14 @@ actor ImageLoader {
         inFlight[key] = nil
         if let image { cache.setObject(image, forKey: key as NSString, cost: Self.cost(of: image)) }
         return image
+    }
+
+    /// The memory cache's key for a token's first candidate: the URL, or for an inline image
+    /// (which may run to megabytes) a digest of it.
+    nonisolated static func cacheKey(for url: URL) -> String {
+        guard DataURI.isDataURL(url) else { return url.absoluteString }
+        let digest = SHA256.hash(data: Data(url.absoluteString.utf8))
+        return "data:sha256:" + digest.map { String(format: "%02x", $0) }.joined()
     }
 
     /// Writes a fetched thumbnail to the disk cache, pruning the folder first once per process.

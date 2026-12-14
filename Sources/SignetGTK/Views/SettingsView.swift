@@ -141,7 +141,7 @@ final class SettingsView: Sheet {
         let nfts = UI.vbox(spacing: 6, [UI.label("NFTs", classes: ["heading"]), Form.group([nftToggle, nftNote.row])])
 
         // Experimental Features: each says what it changes.
-        let experimental = UI.vbox(spacing: 6, [UI.label("Experimental Features", classes: ["heading"]), Self.experimentalGroup()])
+        let experimental = UI.vbox(spacing: 6, [UI.label("Experimental Features", classes: ["heading"]), Self.experimentalGroup(model: model)])
 
         // Developer.
         let armed = UserDefaults.standard.bool(forKey: DeveloperSettings.dappDiagnosticsKey)
@@ -184,8 +184,8 @@ final class SettingsView: Sheet {
         if !(await DomainReminderService.shared.showTest(names)) { UI.setText(testReminderNote, "None of your names is still current.") }
     }
 
-    /// Layer 2 branding, layer marks and consolidated balances (`Experimental`).
-    private static func experimentalGroup() -> Widget {
+    /// Layer 2 branding, layer marks, consolidated balances and the EVM address (`Experimental`).
+    private static func experimentalGroup(model: WalletViewModel) -> Widget {
         let settings = Experimental.shared
         let brandingNote = Form.note(brandingNote(settings.branding))
         let brandings = Layer2Branding.allCases
@@ -227,13 +227,22 @@ final class SettingsView: Sheet {
             settings.set(consolidates: on)
             UI.setText(consolidatedNote.label, Self.consolidatedNote(on))
         }
+        let evmNote = Form.note(evmAddressNote(settings.showsEVMAddress))
+        var evmToggle: Widget!
+        evmToggle = Form.toggle("Show EVM address", isOn: settings.showsEVMAddress) {
+            let on = Form.isOn(evmToggle)
+            settings.set(showsEVMAddress: on)
+            UI.setText(evmNote.label, Self.evmAddressNote(on))
+            Task { await model.refreshLinkedEVMAddress() }
+        }
         // The notes name the Layer 2 as the branding now says.
         let group = Form.group([brandingPicker, brandingNote.row, Form.labeled("Layer marks", content: marksPicker), marksNote.row,
-                                consolidatedToggle, consolidatedNote.row])
+                                consolidatedToggle, consolidatedNote.row, evmToggle, evmNote.row])
         group.retain(Tracker {
             _ = settings.branding
             UI.setText(marksNote.label, Self.marksNote(settings.marks))
             UI.setText(consolidatedNote.label, Self.consolidatedNote(settings.consolidates))
+            UI.setText(evmNote.label, Self.evmAddressNote(settings.showsEVMAddress))
         }, key: "signet-experimental")
         return group
     }
@@ -254,6 +263,12 @@ final class SettingsView: Sheet {
         on
             ? "The dashboard shows one tez balance: everything the account holds on Tezos, on \(Brand.l2) and shielded. Expand it to see spendable, staked, \(Brand.l2) and shielded separately."
             : "Tez, \(Brand.l2) and shielded balances each have their own row."
+    }
+
+    private static func evmAddressNote(_ on: Bool) -> String {
+        on
+            ? "Under the account's Tezos address, the header shows its address on \(Brand.l2)'s EVM side, once the account is linked there (Receive › EVM)."
+            : "The header shows the account's Tezos address only."
     }
 
     private func section(title: String? = nil, rows: [Widget], footer: String) -> Widget {

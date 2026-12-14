@@ -77,11 +77,11 @@ let package = Package(
                 .copy("upstream/Signet/Resources/taquito-bridge.js"),
                 .copy("upstream/Signet/Resources/tzel-shadownet-producer.json"),
                 .copy("upstream/docs/images/signet-256.png"),
-                // Help > Getting Started: the book's chapter and its screenshots.
-                .copy("upstream/manuscript/110-starting.md"),
-                .copy("upstream/manuscript/resources/110"),
-                // The chapter also shows the Networks sheet from chapter 120's pictures.
-                .copy("upstream/manuscript/resources/120"),
+                // Help > Getting Started: upstream's copy of the book's chapter and the
+                // screenshots it shows (110/, plus 120/networks.png).
+                .copy("upstream/Signet/Resources/GettingStarted/110-starting.md"),
+                .copy("upstream/Signet/Resources/GettingStarted/110"),
+                .copy("upstream/Signet/Resources/GettingStarted/120"),
                 // The images AssetListView draws, out of the asset catalogue Xcode compiles.
                 .copy("upstream/Signet/Resources/Assets.xcassets/TezosToken.imageset/tezos-token-round.svg"),
                 .copy("upstream/Signet/Resources/Assets.xcassets/EtherlinkLogo.imageset/etherlink-avatar.svg"),

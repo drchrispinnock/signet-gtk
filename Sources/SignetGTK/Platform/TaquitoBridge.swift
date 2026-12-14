@@ -92,6 +92,17 @@ final class TaquitoBridge: @unchecked Sendable {
     private var _eventHandler: (@Sendable (String) -> Void)?
     private let lock = NSLock()
 
+    /// Opens sockets for `NativeWebSocket`; `nil` (the default) refuses every one. Only the
+    /// WalletConnect bridge is given one (`WalletConnectSocketPolicy.factory`).
+    var webSocketFactory: BridgeWebSocketFactory? {
+        get { lock.withLock { _webSocketFactory } }
+        set { lock.withLock { _webSocketFactory = newValue } }
+    }
+    private var _webSocketFactory: BridgeWebSocketFactory?
+    /// Open sockets by the JavaScript id; touched on the bridge queue only.
+    private var sockets: [Int: any BridgeWebSocket] = [:]
+    static let maxSockets = 4
+
     var operationJournal = OperationJournal()
     private var logURL: URL?
     private let systemLog: @Sendable (String) -> Void
@@ -126,7 +137,7 @@ final class TaquitoBridge: @unchecked Sendable {
     /// a device still signing. `npm test` (signing-exports.cjs) checks the JavaScript sources against this
     /// list, so a new export that signs cannot be left out unnoticed.
     static let signingCalls: Set<String> = [
-        "sendTransfer", "sendStakingOperation", "sendRawOperation", "sendGovernanceOperation", "sendEtherlinkDeposit", "sendEtherlinkLink", "sendEtherlinkWithdrawal", "sendEtherlinkGovernance", "sendTokenTransfer", "sendShieldDeposit", "sendOutboxExecution",
+        "sendTransfer", "sendStakingOperation", "sendRawOperation", "sendGovernanceOperation", "sendEtherlinkDeposit", "sendEtherlinkLink", "sendEtherlinkWithdrawal", "sendEvmCall", "sendEtherlinkGovernance", "sendTokenTransfer", "sendShieldDeposit", "sendOutboxExecution",
         "injectSignedBytes", "multisigOriginate", "multisigSubmit", "multisigSign", "signPayload", "provePossession",
         "octezConnectExecute", "octezConnectSign", "ledgerGetAddress", "ledgerAppVersion",
     ]
@@ -259,6 +270,8 @@ final class TaquitoBridge: @unchecked Sendable {
         for task in publicFetches.values { task.cancel() }
         for timer in timers.values { timer.cancel() }
         fetches.removeAll(); publicFetches.removeAll(); collectors.removeAll(); timers.removeAll()
+        for socket in sockets.values { socket.close() }
+        sockets.removeAll()
         context = nil
         eventHandler?("{\"kind\":\"stopped\",\"message\":\"The dApp connection timed out; reconnect before signing.\"}")
     }
@@ -427,6 +440,8 @@ final class TaquitoBridge: @unchecked Sendable {
         define("storageSet") { [weak self] args in self?.storage.set(args.string(0), args.string(1)); return nil }
         define("storageDelete") { [weak self] args in self?.storage.delete(args.string(0)); return nil }
         define("octezConnectEvent") { [weak self] args in self?.eventHandler?(args.string(0)); return nil }
+        define("walletConnectEvent") { [weak self] args in self?.eventHandler?(args.string(0)); return nil }
+        installWebSockets(define: define)
 
         define("ledgerSessionBegin") { [weak self] args in
             guard let self else { return nil }
@@ -584,6 +599,43 @@ final class TaquitoBridge: @unchecked Sendable {
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             lock.withLock { collectors.removeValue(forKey: task.taskIdentifier) }?.completed(task, error: error)
         }
+    }
+
+    /// `__signet.websocketOpen/Send/Close`; events come back on the bridge queue through
+    /// `__signet_websocketEvent(id, kind, data)`, and only to the context that opened the socket.
+    private func installWebSockets(define: (String, @escaping ([JSValue]) -> Any?) -> Void) {
+        define("websocketOpen") { [weak self] args in
+            guard let self else { return nil }
+            let id = args.int(0), urlString = args.string(1)
+            let generation = self.contextGeneration
+            let deliver: @Sendable (BridgeWebSocketEvent) -> Void = { [weak self] event in
+                guard let self else { return }
+                self.queue.async {
+                    guard self.contextGeneration == generation, self.sockets[id] != nil else { return }
+                    let (kind, data): (String, String) = switch event {
+                    case .open: ("open", "")
+                    case .message(let text): ("message", text)
+                    case .closed(let reason): ("close", reason)
+                    }
+                    if case .closed = event { self.sockets.removeValue(forKey: id) }
+                    _ = self.context?.objectForKeyedSubscript("__signet_websocketEvent")?.call(withArguments: [id, kind, data])
+                }
+            }
+            guard self.sockets.count < Self.maxSockets, let url = URL(string: urlString),
+                  let socket = self.webSocketFactory?(url, deliver) else {
+                self.trace("websocket refused \(Self.redacted(urlString))")
+                self.queue.async { [weak self] in
+                    guard let self, self.contextGeneration == generation else { return }
+                    _ = self.context?.objectForKeyedSubscript("__signet_websocketEvent")?.call(withArguments: [id, "close", "refused"])
+                }
+                return nil
+            }
+            self.trace("websocket open \(Self.redacted(urlString))")
+            self.sockets[id] = socket
+            return nil
+        }
+        define("websocketSend") { [weak self] args in self?.sockets[args.int(0)]?.send(args.string(1)); return nil }
+        define("websocketClose") { [weak self] args in self?.sockets.removeValue(forKey: args.int(0))?.close(); return nil }
     }
 
     private func startFetch(id: Int, urlString: String, method: String, headersJSON: String, body: JSValue?) {
