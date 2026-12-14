@@ -36,6 +36,10 @@ final class PasswordField {
         let key = UI.image(icon: "dialog-password-symbolic", pixelSize: 16).classes("dim-label")
         let forgetButton = UI.button("Forget", classes: ["flat"]) {}
         remembered = Form.labeled("", content: UI.hbox(spacing: 8, [key, rememberedLabel, forgetButton]))
+        // A sheet may leave the rows out of a rebuild (Receive while it links) and put them back
+        // after: hold them, or they are freed with the group they were in.
+        g_object_ref_sink(entry.raw)
+        g_object_ref_sink(remembered.raw)
         Signals.connect(forgetButton, "clicked") { [weak self] in
             guard let self, let wallet = self.wallet else { return }
             self.model.forgetRememberedPassphrase(for: wallet)
@@ -49,6 +53,11 @@ final class PasswordField {
             if !first { self.onChange?() }
             first = false
         }
+    }
+
+    isolated deinit {
+        g_object_unref(entry.raw)
+        g_object_unref(remembered.raw)
     }
 
     /// The typed password; empty while a remembered one stands in.
