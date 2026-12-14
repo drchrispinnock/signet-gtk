@@ -75,6 +75,7 @@ final class WalletHomeView {
         })
         trackers.append(Tracker { [unowned self] in self.presentSheets() })
         trackers.append(Tracker { [unowned self] in self.presentDAppRequest() })
+        trackers.append(Tracker { [unowned self] in self.presentWalletConnect() })
         trackers.append(Tracker { [unowned self] in self.presentNFTSheets() })
         trackers.append(Tracker { [unowned self] in self.presentAirGapImport() })
 
@@ -157,6 +158,26 @@ final class WalletHomeView {
         let view = DAppRequestSheet(model: model, request: current)
         dappRequest = view
         view.onClosed = { [weak self, weak view] in if self?.dappRequest === view { self?.dappRequest = nil } }
+        view.present(over: root)
+    }
+
+    private var walletConnectItem: (id: String, sheet: Sheet)?
+
+    /// `.sheet(item: model.walletConnect.current)`: a WalletConnect proposal or request, proposals
+    /// first, replaced when the queue moves on.
+    private func presentWalletConnect() {
+        let current = model.walletConnect.current
+        if let shown = walletConnectItem, shown.id == current?.id { return }
+        let old = walletConnectItem
+        walletConnectItem = nil
+        old?.sheet.dismiss()
+        guard let current else { return }
+        let view: Sheet = switch current {
+        case .proposal(let proposal): WalletConnectProposalSheet(model: model, proposal: proposal)
+        case .request(let request): WalletConnectRequestSheet(model: model, request: request)
+        }
+        walletConnectItem = (current.id, view)
+        view.onClosed = { [weak self, weak view] in if self?.walletConnectItem?.sheet === view { self?.walletConnectItem = nil } }
         view.present(over: root)
     }
 
@@ -277,7 +298,7 @@ final class WalletHomeView {
         case "import-account": ImportAccountSheet(model: model)
         case "faucet": FaucetSheet(model: model)
         case "buy": BuySheet(model: model)
-        case "dapps": ConnectDAppSheet(model: model)
+        case "dapps": DAppsSheet(model: model)
         case "sign-multisig": SignMultisigSheet(model: model)
         case "submit-multisig": SubmitMultisigSheet(model: model)
         case "create-multisig": CreateMultisigSheet(model: model)
@@ -320,6 +341,7 @@ final class DashboardView {
     private let menu: AppMenuButton
     private let actions: ActionButtonsView
     private let activity: ActivityTabsView
+    private let connecting: DAppConnectingNotice
     private let expiring: ExpiringDomainsNotice
     private let balances = UI.vbox(spacing: 24)
     private var assets: AssetListView?
@@ -336,8 +358,9 @@ final class DashboardView {
         actions = ActionButtonsView(model: model)
         let header = UI.hbox(spacing: 8, [identity.root.expand(h: true), badge.root.align(v: GTK_ALIGN_START), menu.root.align(v: GTK_ALIGN_START)])
         activity = ActivityTabsView(model: model)
+        connecting = DAppConnectingNotice(model: model)
         expiring = ExpiringDomainsNotice(model: model)
-        children = [header, expiring.root, actions.root, balances, UI.separator(), activity.root]
+        children = [header, connecting.root, expiring.root, actions.root, balances, UI.separator(), activity.root]
         tracker = Tracker { [unowned self] in self.updateBalances() }
     }
 
@@ -438,6 +461,45 @@ enum StartOption {
         let button = UI.button(content: row, classes: ["start-option"] + (prominent ? ["prominent"] : []), action: action)
         button.accessibleLabel("\(title). \(detail)")
         return button
+    }
+}
+
+/// A dApp being connected from a browser link, a scan or the dApps sheet: the wait for its first
+/// request, or why it did not come. Its request's own sheet replaces it. Shown while
+/// `model.dappConnecting` is set. Upstream's `DAppConnectingNotice`.
+@MainActor
+final class DAppConnectingNotice {
+    let model: WalletViewModel
+    let root: Widget
+    private let icon = UI.hbox(spacing: 0)
+    private let text = UI.label(wrap: true)
+    private var tracker: Tracker?
+
+    init(model: WalletViewModel) {
+        self.model = model
+        let close = UI.iconButton("window-close-symbolic", tooltip: "Hide") { [model] in model.dappConnecting = nil }
+        close.align(v: GTK_ALIGN_CENTER)
+        root = UI.hbox(spacing: 10, [icon.align(v: GTK_ALIGN_CENTER), text.expand(h: true), close]).classes("dapp-connecting")
+        tracker = Tracker { [unowned self] in self.update() }
+    }
+
+    private func update() {
+        guard let connecting = model.dappConnecting else {
+            root.isVisible = false
+            return
+        }
+        root.isVisible = true
+        UI.setText(text, connecting.text)
+        switch connecting.phase {
+        case .waiting:
+            let spinner = Widget(gtk_spinner_new()!)
+            gtk_spinner_start(spinner.opaque)
+            icon.setChildren([spinner])
+            root.setClass("failed", false)
+        case .failed:
+            icon.setChildren([UI.image(icon: "dialog-warning-symbolic", pixelSize: 16).classes("warning-text")])
+            root.setClass("failed", true)
+        }
     }
 }
 

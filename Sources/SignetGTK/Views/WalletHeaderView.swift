@@ -15,6 +15,11 @@ final class WalletIdentityView {
     private let address = UI.label(classes: ["address", "dim-label"])
     private let copyButton: Widget
     private let domains = UI.vbox(spacing: 2)
+    /// The account's EVM address (experimental "Show EVM address"), only once it is linked.
+    private let evmAddress = UI.label(classes: ["address", "dim-label"])
+    private let evmCopyButton: Widget
+    private let evmRow: Widget
+    private var evmText = ""
     private var copied = false
     private var trackers: [Tracker] = []
 
@@ -27,9 +32,12 @@ final class WalletIdentityView {
         copyButton = UI.iconButton("edit-copy-symbolic", tooltip: "Copy address") {}
         // The tags sit on the address line, not beside the alias: a long alias left them no room.
         let addressRow = UI.hbox(spacing: 6, [address, copyButton, tags.margins(start: 2)])
-        let identity = UI.vbox(spacing: 4, [picker.align(h: GTK_ALIGN_START), addressRow, domains]).align(v: GTK_ALIGN_CENTER)
+        evmCopyButton = UI.iconButton("edit-copy-symbolic", tooltip: "Copy EVM address") {}
+        evmRow = UI.hbox(spacing: 6, [evmAddress, evmCopyButton])
+        let identity = UI.vbox(spacing: 4, [picker.align(h: GTK_ALIGN_START), addressRow, evmRow, domains]).align(v: GTK_ALIGN_CENTER)
         root = UI.hbox(spacing: 12, [avatar.root.align(v: GTK_ALIGN_CENTER), identity])
         Signals.connect(copyButton, "clicked") { [weak self] in self?.copyAddress() }
+        Signals.connect(evmCopyButton, "clicked") { [weak self] in self?.copyEVMAddress() }
         trackers.append(Tracker { [unowned self] in self.update() })
     }
 
@@ -67,6 +75,15 @@ final class WalletIdentityView {
                 .tooltip("A paper key held in memory only. It is not in the wallet directory or any backup and is forgotten when Signet quits. Use Remember key… in the menu to keep it."))
         }
         tags.setChildren(tagWidgets)
+        // Cut and set exactly like the Tezos address above it.
+        if Experimental.shared.showsEVMAddress, let evm = model.linkedEVMAddress.flatMap({ try? EVMAddress($0) }) {
+            evmText = evm.checksummed
+            UI.setText(evmAddress, "\(evm.checksummed.prefix(11))...\(evm.checksummed.suffix(8))")
+            evmAddress.tooltip("\(evm.checksummed), this account on \(Brand.l2)'s EVM side")
+            evmRow.isVisible = true
+        } else {
+            evmRow.isVisible = false
+        }
         // A long name is cut in the middle rather than widening the window (upstream 0.9.23).
         domains.setChildren(model.domains.map { domain in
             let label = UI.label(domain, classes: ["dim-label"]).tooltip(domain)
@@ -93,6 +110,17 @@ final class WalletIdentityView {
 
     private func tag(_ text: String, icon: String) -> Widget {
         UI.hbox(spacing: 3, [UI.image(icon: icon, pixelSize: 10), UI.label(text)]).classes("tag").align(v: GTK_ALIGN_CENTER)
+    }
+
+    private func copyEVMAddress() {
+        guard !evmText.isEmpty else { return }
+        UI.copyToClipboard(evmText, from: root)
+        gtk_button_set_icon_name(evmCopyButton.as(), "object-select-symbolic")
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self else { return }
+            gtk_button_set_icon_name(self.evmCopyButton.as(), "edit-copy-symbolic")
+        }
     }
 
     private func copyAddress() {

@@ -51,7 +51,7 @@ final class ChainSidePicker {
 
     private func showLogo() {
         logo.setChildren([Self.logo(side, size: 22)])
-        dropDown.tooltip("On \(title(side)). Switch between Tezos and \(layer2Name).")
+        dropDown.accessibleLabel("On \(title(side)). Switch between Tezos and \(layer2Name).")
     }
 
     private func title(_ side: ChainSide) -> String { side == .etherlink ? layer2Name : side.rawValue }

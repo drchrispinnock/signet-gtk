@@ -261,6 +261,12 @@ final class ScanQRSheet: Sheet {
                 return
             }
             finish(.pair(code: code))
+        case .walletConnect(let uri):
+            guard model.wallets.contains(where: { $0.keyKind.canSign && $0.address.isUsableOnEtherlink }) else {
+                setNote("That is an EVM dApp's WalletConnect code. Signet needs a tz1, tz2 or tz3 account it can sign for; create or import one first.")
+                return
+            }
+            finish(.walletConnect(uri))
         case .secretKey(let key):
             finish(.importKey(.secretKey(key)))
         case .recoveryPhrase(let phrase):
