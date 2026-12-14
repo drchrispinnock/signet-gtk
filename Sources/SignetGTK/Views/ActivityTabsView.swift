@@ -631,7 +631,8 @@ enum NFTContextMenu {
             if let url = network.objktURL(token: nft.contract, id: nft.tokenId) {
                 entries.append(.item("Open on objkt.com") { UI.open(url, from: widget) })
             }
-            if let url = nft.artifactURLs.first {
+            // An inline artifact has nothing for the browser to open; Download saves it.
+            if let url = nft.artifactURLs.first(where: { !DataURI.isDataURL($0) }) {
                 entries.append(.item(nft.isMoving ? "View Artwork (plays in the browser)" : "View Artwork") { UI.open(url, from: widget) })
             }
             entries.append(.separator)

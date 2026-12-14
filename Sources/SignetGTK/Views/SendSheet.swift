@@ -3,8 +3,9 @@ import Foundation
 
 /// Send tez: compose (recipient + amount), confirm (you → them), then the result. With Layer 2
 /// on, the drop-down at the top left (`ChainSidePicker`) sends on Etherlink instead: the same
-/// account, through the Layer 2 Michelson node, to tz1, tz2 or tz3 accounts only. The GTK
-/// counterpart of upstream's `Views/SendSheet.swift`.
+/// account, through the Layer 2 Michelson node, to tz1, tz2 or tz3 accounts, or to a 0x address
+/// on its EVM side, paid through the gateway's `%call` (`EVMCall`). The GTK counterpart of
+/// upstream's `Views/SendSheet.swift`.
 @MainActor
 final class SendSheet: Sheet {
     /// Everything a side needs, captured together when the sheet opened (S16, S31): the network
@@ -15,6 +16,7 @@ final class SendSheet: Sheet {
         let chain: any ChainService
         let spendable: Decimal?
         let implicitAccountsOnly: Bool
+        var acceptsEVMAddresses = false
     }
 
     private let sender: Wallet
@@ -51,7 +53,7 @@ final class SendSheet: Sheet {
     static func capture(_ model: WalletViewModel) -> (layer1: SideContext, layer2: SideContext?) {
         let layer1 = SideContext(network: model.network, chain: model.chainService, spendable: model.tezBalance?.spendable, implicitAccountsOnly: false)
         guard let network = model.network.layer2, let chain = model.layer2Chain else { return (layer1, nil) }
-        return (layer1, SideContext(network: network, chain: chain, spendable: model.etherlinkSpendable, implicitAccountsOnly: true))
+        return (layer1, SideContext(network: network, chain: chain, spendable: model.etherlinkSpendable, implicitAccountsOnly: true, acceptsEVMAddresses: true))
     }
 
     /// `.onChange(of: side)`: a new `SendViewModel` on the other side's context.
@@ -77,6 +79,7 @@ final class SendSheet: Sheet {
             chain: context.chain,
             spendable: context.spendable,
             implicitAccountsOnly: context.implicitAccountsOnly,
+            acceptsEVMAddresses: context.acceptsEVMAddresses,
             // SendViewModel (main actor) is the only caller.
             signerProvider: { [model] wallet, passphrase in try MainActor.assumeIsolated { try model.signingKey(for: wallet, passphrase: passphrase) } },
             proofProvider: { [model] wallet, passphrase in try await model.proofOfPossession(for: wallet, passphrase: passphrase) }
@@ -149,8 +152,9 @@ private final class ComposeTransferView {
         }
         let fromRow = Form.labeled("From", content: UI.hbox(spacing: 8, from))
 
-        recipientField = Form.entry(send.implicitAccountsOnly ? "To (tz1, tz2 or tz3 address, name.tez, or an account from your list)"
-                                                               : "To (address, name.tez, or an account from your list)",
+        recipientField = Form.entry(send.acceptsEVMAddresses ? "To (tz1, tz2, tz3 or 0x address, name.tez, or an account)"
+                                    : send.implicitAccountsOnly ? "To (tz1, tz2 or tz3 address, name.tez, or an account from your list)"
+                                                                : "To (address, name.tez, or an account from your list)",
                                     text: send.recipientText, monospaced: true,
                                     onChange: nil, onSubmit: proceed)
         let recipientBox = UI.vbox(spacing: 6, [recipientStatus, suggestions])
@@ -191,7 +195,12 @@ private final class ComposeTransferView {
     }
 
     private func updateRecipientStatus() {
-        if let recipient = send.recipient {
+        if let evm = send.evmRecipient {
+            var children = [ChainSidePicker.logo(.etherlink, size: 20),
+                            UI.label(evm.owner.map { "\($0.alias)’s EVM address" } ?? "EVM address on \(network.name)")]
+            if evm.isVerified { children.append(VerificationTag.evm()) }
+            recipientStatus.setChildren(children)
+        } else if let recipient = send.recipient {
             var children = [AccountAvatarView(address: recipient.address, size: 20).root, UI.label(recipient.displayName), VerificationTag.make(recipient)]
             if recipient.wallet == nil, let domain = recipient.domains.first, domain != recipient.displayName {
                 children.append(UI.label(domain, classes: ["dim-label"]))
@@ -201,7 +210,7 @@ private final class ComposeTransferView {
             let spinner = Widget(gtk_spinner_new()!)
             gtk_spinner_start(spinner.opaque)
             recipientStatus.setChildren([spinner, UI.label("Looking up name…", classes: ["dim-label"])])
-        } else if !send.recipientText.isEmpty, send.suggestions.isEmpty, send.errorMessage == nil {
+        } else if !send.recipientText.isEmpty, send.suggestions.isEmpty, send.errorMessage == nil, !EVMAddress.looksLike(send.recipientText) {
             recipientStatus.setChildren([UI.image(icon: "dialog-warning-symbolic").classes("dim-label"), UI.label("Not a valid address or .tez name", classes: ["dim-label"])])
         } else {
             recipientStatus.setChildren([])
@@ -210,7 +219,7 @@ private final class ComposeTransferView {
     }
 
     private func updateSuggestions() {
-        let list = send.recipient == nil ? Array(send.suggestions.prefix(6)) : []
+        let list = !send.hasRecipient ? Array(send.suggestions.prefix(6)) : []
         suggestions.isVisible = !list.isEmpty
         gtk_widget_set_visible(gtk_widget_get_parent(gtk_widget_get_parent(suggestions.pointer)), recipientStatus.isVisible || !list.isEmpty ? 1 : 0)
         guard list != shownSuggestions else { return }
@@ -236,6 +245,12 @@ enum VerificationTag {
         }
         return UI.hbox(spacing: 3, [UI.image(icon: "dialog-question-symbolic", pixelSize: 10), UI.label("Not verified")]).classes("tag", "unverified-tag").align(v: GTK_ALIGN_CENTER)
             .tooltip("This name comes from the recipient's public profile (TzProfiles via TzKT), not from your own records. Check the address.")
+    }
+
+    /// One of our accounts' EVM addresses: Signet worked it out from the account itself.
+    static func evm() -> Widget {
+        UI.hbox(spacing: 3, [UI.image(icon: "object-select-symbolic", pixelSize: 10), UI.label("My account")]).classes("tag", "verified-tag").align(v: GTK_ALIGN_CENTER)
+            .tooltip("This is the EVM address of one of your accounts. Tez sent to it are passed on to that account.")
     }
 }
 
@@ -282,7 +297,32 @@ private final class ConfirmTransferView {
         self.network = network
         var children = [Sheet.title("Confirm")]
 
-        if let recipient = send.recipient, let amount = send.amount {
+        if let evm = send.evmRecipient, let amount = send.amount {
+            let nameLabel = UI.label(evm.displayName, classes: ["heading"], xalign: 0.5)
+            let addressLabel = UI.label(evm.address.shortened, classes: ["address", "dim-label"], xalign: 0.5)
+            for label in [nameLabel, addressLabel] { gtk_label_set_ellipsize(label.opaque, PANGO_ELLIPSIZE_END) }
+            var column = [ChainSidePicker.logo(.etherlink, size: 72).align(h: GTK_ALIGN_CENTER), nameLabel, addressLabel]
+            if evm.isVerified { column.append(VerificationTag.evm().align(h: GTK_ALIGN_CENTER)) }
+            children.append(UI.hbox(spacing: 0, [
+                party(address: send.sender.address, name: send.sender.alias, subtitle: send.sender.address.shortened(), tag: nil),
+                arrow(amount),
+                UI.vbox(spacing: 6, column).size(width: 150),
+            ]).margins(top: 8, bottom: 8))
+
+            let to = Form.labeled("To", value: evm.address.checksummed, monospaced: true)
+            gtk_label_set_selectable(to.value.opaque, 1)
+            let whereNote = UI.label("\(network.name), EVM side. Sent from your account through the \(Brand.l2) gateway.", classes: ["dim-label", "caption"], wrap: true, xalign: 1)
+            gtk_label_set_max_width_chars(whereNote.opaque, 40)
+            var rows = [to.row, Form.labeled("Where", content: whereNote)]
+            if let estimate = send.estimate {
+                rows.append(Form.labeled("Amount", value: AssetBalance.format(amount, symbol: "tz")).row)
+                rows.append(Form.labeled("Fee", value: AssetBalance.format(estimate.fee, symbol: "tz")).row)
+                let total = Form.labeled("Total", value: AssetBalance.format(estimate.total, symbol: "tz"))
+                total.value.classes("heading")
+                rows.append(total.row)
+            }
+            children.append(Form.group(rows))
+        } else if let recipient = send.recipient, let amount = send.amount {
             let arrow = UI.vbox(spacing: 4, [
                 UI.image(icon: "go-next-symbolic", pixelSize: 28).classes("tezos-blue"),
                 UI.label(AssetBalance.format(amount, symbol: "tz"), classes: ["heading", "numeric"], xalign: 0.5),
@@ -348,6 +388,13 @@ private final class ConfirmTransferView {
         }
     }
 
+    private func arrow(_ amount: Decimal) -> Widget {
+        UI.vbox(spacing: 4, [
+            UI.image(icon: "go-next-symbolic", pixelSize: 28).classes("tezos-blue"),
+            UI.label(AssetBalance.format(amount, symbol: "tz"), classes: ["heading", "numeric"], xalign: 0.5),
+        ]).expand(h: true).margins(top: 28)
+    }
+
     private func party(address: Address, name: String, subtitle: String, tag: Widget?) -> Widget {
         let nameLabel = UI.label(name, classes: ["heading"], xalign: 0.5)
         let subtitleLabel = UI.label(subtitle, classes: ["address", "dim-label"], xalign: 0.5)
@@ -395,6 +442,13 @@ private final class TransferResultView {
                                      classes: ["dim-label"], wrap: true))
         default:
             break
+        }
+        if let evmHash = send.evmTransactionHash {
+            let row = Form.labeled("EVM transaction", value: evmHash, monospaced: true)
+            gtk_label_set_selectable(row.value.opaque, 1)
+            gtk_label_set_ellipsize(row.value.opaque, PANGO_ELLIPSIZE_MIDDLE)
+            row.row.tooltip("The hash under which \(Brand.l2)'s EVM side lists this payment, for EVM explorers such as Blockscout.")
+            children.append(Form.group([row.row]))
         }
         if let address = send.sent?.originatedAddress {
             children.append(Form.group([Form.labeled("Contract address", value: address, monospaced: true).row]))
