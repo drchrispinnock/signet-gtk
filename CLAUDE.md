@@ -429,7 +429,13 @@ avoid too:
   print dialog's paper gives, and its title shrinks to stay on one line in fonts wider than
   the Mac's.
 - The Help menu's Getting Started and Signet Website are the burger menu's last section, and
-  Getting Started is a window of the app rather than a SwiftUI `Window` scene.
+  Getting Started is a window of the app rather than a SwiftUI `Window` scene. About Signet (the
+  Mac's app menu) ends that section: libadwaita's About dialog with upstream's credits
+  (`App/About.swift`, checked against `Credits.rtf` and `Info.plist` by `AboutTests`), "A Tezos
+  wallet." for "A Tezos wallet for the Mac.". `signet-gtk --version` prints the same text with
+  the system and library versions, in the launching process (`handle-local-options`), so it
+  needs no display. The version is the `version` file `packaging/stage.sh` writes into the
+  resource bundle (`packaging/version.sh`); a plain `swift build` says "development build".
 - Connect Remote Signer says plain HTTP is for a signer "on this computer" ("on this Mac"), and
   the AirGap sheets say "this computer's camera". Where macOS asks for camera permission, the
   AirGap panel opens the device node or says why not. Upstream's App Transport Security note on

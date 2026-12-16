@@ -47,6 +47,8 @@ install -m 755 "$BIN" "$P/lib/signet-gtk/signet-gtk"
 strip --strip-unneeded "$P/lib/signet-gtk/signet-gtk"
 rm -rf "$P/lib/signet-gtk/$RESOURCES"
 cp -r "$BUNDLE" "$P/lib/signet-gtk/"
+# The version `signet-gtk --version` and About Signet show (a plain swift build has none).
+printf '%s\n' "${VERSION:-$(packaging/version.sh)}" > "$P/lib/signet-gtk/$RESOURCES/version"
 find "$P/lib/signet-gtk/$RESOURCES" -type f -exec chmod 644 {} +
 find "$P/lib/signet-gtk/$RESOURCES" -type d -exec chmod 755 {} +
 ln -sfn ../lib/signet-gtk/signet-gtk "$P/bin/signet-gtk"
