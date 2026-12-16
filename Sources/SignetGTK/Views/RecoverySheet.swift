@@ -26,8 +26,9 @@ struct RecoverySheet: Equatable, Sendable {
         self.version = version
     }
 
-    /// Empty in a SwiftPM build, which has no Info.plist; the sheet then leaves the version out.
-    static var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
+    /// The packaged version (`About.version`); empty in a plain `swift build`, and the sheet then
+    /// leaves the version out.
+    static var appVersion: String { About.version ?? "" }
 
     /// The QR code of the secret key, or `nil` when the key is too long for one (a tz5 key is).
     func qrImage(size: CGFloat = 1000) -> PlatformImage? { QRCode.image(for: secretKey, size: size) }

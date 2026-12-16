@@ -111,6 +111,16 @@ enum SignetApp {
             MainActor.assumeIsolated { SignetApp.openURLs(urls, app: Widget(app!)) }
         }
         g_signal_connect_data(app.raw, "open", unsafeBitCast(open, to: GCallback.self), nil, nil, GConnectFlags(rawValue: 0))
+        // `signet-gtk --version`: handled in the launching process, before it looks for a running
+        // Signet or opens a display, so it works anywhere and with Signet already open.
+        g_application_add_main_option(app.as(), "version", 0, G_OPTION_FLAG_NONE, G_OPTION_ARG_NONE,
+                                      "Show the version and credits, then exit", nil)
+        let localOptions: @convention(c) (gpointer?, UnsafeMutablePointer<GVariantDict>?, gpointer?) -> gint = { _, options, _ in
+            guard let options, g_variant_dict_contains(options, "version") != 0 else { return -1 }
+            print(About.versionText, terminator: "")
+            return 0
+        }
+        g_signal_connect_data(app.raw, "handle-local-options", unsafeBitCast(localOptions, to: GCallback.self), nil, nil, GConnectFlags(rawValue: 0))
         return g_application_run(app.as(), CommandLine.argc, CommandLine.unsafeArgv)
     }
 
