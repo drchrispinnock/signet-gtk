@@ -424,8 +424,9 @@ avoid too:
   for camera permission, Linux opens the device node or fails; the sheet then says the user
   needs access to it (the video group) instead of offering Privacy Settings. Linux has no
   preferred camera, so the first one is chosen.
-- The recovery sheet's "Printed … by Signet <version>" has no version: like upstream it reads
-  `CFBundleShortVersionString`, which a SwiftPM build lacks. It is laid out at the size the
+- The recovery sheet's "Printed … by Signet <version>" takes the packaged version
+  (`About.version`, where upstream reads `CFBundleShortVersionString`); a plain `swift build`
+  leaves it out. It is laid out at the size the
   print dialog's paper gives, and its title shrinks to stay on one line in fonts wider than
   the Mac's.
 - The Help menu's Getting Started and Signet Website are the burger menu's last section, and
@@ -454,8 +455,8 @@ avoid too:
   uses the same id (`WalletConnect.projectID` under `#if !canImport(AppKit)`), which
   `SIGNET_WALLETCONNECT_PROJECT_ID` replaces (empty: none, and nothing pairs). dApps are told
   Signet is "A Tezos wallet" rather than one "for macOS", and the relay's user agent names
-  `linux` or `bsd`. The version in the user agent is `0`: a SwiftPM build has no
-  `CFBundleShortVersionString` (as with the recovery sheet).
+  `linux` or `bsd`. The version in the user agent is the packaged one (upstream's
+  `WalletConnect.appVersion` reads the bundle's `version` file off the Mac), `0` in a plain build.
 - Preferences are written at once (`UserDefaults.synchronize()`): swift-corelibs-foundation only
   flushes them at a clean exit otherwise.
 - The window's content scrolls as a whole; the activity lists grow inside it rather than
