@@ -155,7 +155,7 @@ The build and smoke test pass on all four (November 2026). What each system need
   probe is remembered in `.build`: after changing the linker, `docker volume rm` the target's.
 - GLib 2.88 (Ubuntu 26.04, Fedora 45, Arch) marks flag enums `G_GNUC_FLAG_ENUM`, which Swift
   imports as an OptionSet without its zero member: write `GFileMonitorFlags(rawValue: 0)`, not
-  `G_FILE_MONITOR_NONE`, so Debian's 2.84 builds too.
+  `G_FILE_MONITOR_NONE` (and `GOptionFlags(rawValue: 0)`, not `G_OPTION_FLAG_NONE`), so Debian's 2.84 builds too.
 - `/etc/os-release` sets `VERSION`; scripts read it in a subshell so it does not replace the
   package version. Arch's Docker image gives a `VERSION_ID` (the image date) beside
   `BUILD_ID=rolling`, which `distdir.sh` treats as rolling.
