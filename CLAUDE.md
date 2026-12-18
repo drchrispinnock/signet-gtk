@@ -310,7 +310,8 @@ sheets; the dashboard's `DAppConnectingNotice`, since a `signet://` link or a sc
 pairs without a sheet), Send on Etherlink to a 0x address, Receive's EVM address in EIP-55
 case, Settings' "Show EVM address" (`Experimental.showsEVMAddress`, read by the header alone),
 inline `data:` NFT artwork (`ImageLoader`), and Getting Started's chapter from upstream's
-`Signet/Resources/GettingStarted`. The relay socket is upstream's `URLSessionBridgeWebSocket`
+`Signet/Resources/GettingStarted`, and 0.9.26's Viennanet (model code only: the badge and
+Networks list `model.offeredNetworks`, so a network upstream adds needs nothing here). The relay socket is upstream's `URLSessionBridgeWebSocket`
 over swift-corelibs-foundation's `URLSessionWebSocketTask` (libcurl's WebSockets), which off
 the Mac shares one long-lived session. Send, Staking (delegate), Faucet, Import, Create, the multisig sheets,
 the Bridge deposit, the Etherlink alias link, Send on Etherlink and a dApp on Shadownet's Layer 2
@@ -424,12 +425,19 @@ avoid too:
   for camera permission, Linux opens the device node or fails; the sheet then says the user
   needs access to it (the video group) instead of offering Privacy Settings. Linux has no
   preferred camera, so the first one is chosen.
-- The recovery sheet's "Printed … by Signet <version>" has no version: like upstream it reads
-  `CFBundleShortVersionString`, which a SwiftPM build lacks. It is laid out at the size the
+- The recovery sheet's "Printed … by Signet <version>" takes the packaged version
+  (`About.version`, where upstream reads `CFBundleShortVersionString`); a plain `swift build`
+  leaves it out. It is laid out at the size the
   print dialog's paper gives, and its title shrinks to stay on one line in fonts wider than
   the Mac's.
 - The Help menu's Getting Started and Signet Website are the burger menu's last section, and
-  Getting Started is a window of the app rather than a SwiftUI `Window` scene.
+  Getting Started is a window of the app rather than a SwiftUI `Window` scene. About Signet (the
+  Mac's app menu) ends that section: libadwaita's About dialog with upstream's credits
+  (`App/About.swift`, checked against `Credits.rtf` and `Info.plist` by `AboutTests`), "A Tezos
+  wallet." for "A Tezos wallet for the Mac.". `signet-gtk --version` prints the same text with
+  the system and library versions, in the launching process (`handle-local-options`), so it
+  needs no display. The version is the `version` file `packaging/stage.sh` writes into the
+  resource bundle (`packaging/version.sh`); a plain `swift build` says "development build".
 - Connect Remote Signer says plain HTTP is for a signer "on this computer" ("on this Mac"), and
   the AirGap sheets say "this computer's camera". Where macOS asks for camera permission, the
   AirGap panel opens the device node or says why not. Upstream's App Transport Security note on
@@ -448,8 +456,8 @@ avoid too:
   uses the same id (`WalletConnect.projectID` under `#if !canImport(AppKit)`), which
   `SIGNET_WALLETCONNECT_PROJECT_ID` replaces (empty: none, and nothing pairs). dApps are told
   Signet is "A Tezos wallet" rather than one "for macOS", and the relay's user agent names
-  `linux` or `bsd`. The version in the user agent is `0`: a SwiftPM build has no
-  `CFBundleShortVersionString` (as with the recovery sheet).
+  `linux` or `bsd`. The version in the user agent is the packaged one (upstream's
+  `WalletConnect.appVersion` reads the bundle's `version` file off the Mac), `0` in a plain build.
 - Preferences are written at once (`UserDefaults.synchronize()`): swift-corelibs-foundation only
   flushes them at a clean exit otherwise.
 - The window's content scrolls as a whole; the activity lists grow inside it rather than

@@ -210,6 +210,8 @@ enum Operations {
         // Upstream's Help menu (`HelpMenuItems`).
         actions.add("getting-started") { GettingStartedView.present(app: app) }
         actions.add("website") { if let window = SignetApp.current?.window { UI.open(SignetApp.websiteURL, from: window) } }
+        // The Mac's About Signet (the app menu's first item).
+        actions.add("about") { if let window = SignetApp.current?.window { About.present(on: window) } }
         actions.add("quit") { g_application_quit(app.as()) }
         actions.addChoice(selectAccount, current: "") { key in
             if let wallet = model.wallets.first(where: { Self.key(for: $0) == key }) { model.select(wallet) }
@@ -300,6 +302,7 @@ enum Operations {
         menu.section()
             .item("Getting Started", action: "getting-started")
             .item("Signet Website", action: "website")
+            .item("About Signet", action: "about")
         return menu
     }
 }
