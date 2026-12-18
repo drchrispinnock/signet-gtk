@@ -310,7 +310,8 @@ sheets; the dashboard's `DAppConnectingNotice`, since a `signet://` link or a sc
 pairs without a sheet), Send on Etherlink to a 0x address, Receive's EVM address in EIP-55
 case, Settings' "Show EVM address" (`Experimental.showsEVMAddress`, read by the header alone),
 inline `data:` NFT artwork (`ImageLoader`), and Getting Started's chapter from upstream's
-`Signet/Resources/GettingStarted`. The relay socket is upstream's `URLSessionBridgeWebSocket`
+`Signet/Resources/GettingStarted`, and 0.9.26's Viennanet (model code only: the badge and
+Networks list `model.offeredNetworks`, so a network upstream adds needs nothing here). The relay socket is upstream's `URLSessionBridgeWebSocket`
 over swift-corelibs-foundation's `URLSessionWebSocketTask` (libcurl's WebSockets), which off
 the Mac shares one long-lived session. Send, Staking (delegate), Faucet, Import, Create, the multisig sheets,
 the Bridge deposit, the Etherlink alias link, Send on Etherlink and a dApp on Shadownet's Layer 2
