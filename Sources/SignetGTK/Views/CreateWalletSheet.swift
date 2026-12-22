@@ -5,10 +5,9 @@ import Foundation
 /// counterpart of upstream's `Views/CreateWalletSheet.swift`.
 @MainActor
 final class CreateWalletSheet: Sheet {
-    private let schemes = AddressScheme.allCases.filter(\.isSupported)
+    private let schemes = AddressScheme.allCases.filter(\.canCreateAccount)
     private var aliasField: Widget!
     private var schemePicker: Widget!
-    private var caveat: (row: Widget, label: Widget)!
     private var encryptToggle: Widget!
     private var passwordField: Widget!
     private var confirmField: Widget!
@@ -25,7 +24,6 @@ final class CreateWalletSheet: Sheet {
         schemePicker = Form.picker("Key type", options: schemes.map { option in
             option == .tz1 ? "\(option.rawValue) · \(option.displayName) (recommended)" : "\(option.rawValue) · \(option.displayName)"
         }, selected: schemes.firstIndex(of: .tz1) ?? 0, onChange: changed)
-        caveat = Form.note("", icon: "help-about-symbolic")
         // Real money defaults to encrypted; testnets default to convenience.
         encryptToggle = Form.toggle("Encrypt with a password", isOn: model.network.isMainnet, onChange: changed)
         passwordField = Form.password("Password", onChange: changed, onSubmit: submit)
@@ -35,7 +33,7 @@ final class CreateWalletSheet: Sheet {
         clearWarning = Form.note("Unencrypted keys are stored on disk unprotected. Anyone who can read ~/.signet can spend from this account.",
                                  icon: "dialog-warning-symbolic", style: "warning-text").row
         let saved = Form.note("The key is saved to ~/.signet in octez-client's format, so octez-client can use it too.").row
-        let form = Form.group([aliasField, schemePicker, caveat.row, encryptToggle, passwordField, confirmField,
+        let form = Form.group([aliasField, schemePicker, encryptToggle, passwordField, confirmField,
                                passwordProblemNote.row, passwordNote, clearWarning, saved])
         content.setChildren([Sheet.title("Create account"), form])
 
@@ -55,12 +53,9 @@ final class CreateWalletSheet: Sheet {
         if password != Form.text(confirmField) { return "The passwords do not match." }
         return nil
     }
-    private var canCreate: Bool { !trimmedAlias.isEmpty && scheme.isSupported && !model.isCreatingWallet && passwordProblem == nil }
+    private var canCreate: Bool { !trimmedAlias.isEmpty && scheme.canCreateAccount && !model.isCreatingWallet && passwordProblem == nil }
 
     private func update() {
-        let caveatText = scheme.caveat
-        UI.setText(caveat.label, caveatText ?? "")
-        caveat.row.isVisible = caveatText != nil
         for row in [passwordField!, confirmField!, passwordNote!] { row.isVisible = encrypt }
         clearWarning.isVisible = !encrypt
         let problem = passwordProblem
