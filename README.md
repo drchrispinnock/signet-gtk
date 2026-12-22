@@ -92,8 +92,8 @@ swift build -c release --static-swift-stdlib
 The first build takes a few minutes. `--static-swift-stdlib` links the Swift runtime into the
 program, so it runs on a machine without Swift. The program looks for its resources in
 `signet-gtk_Signet.bundle` beside it: copy both together if you move it. A plain `swift build`
-makes a debug build in `.build/debug`. To update later: `git pull && git submodule update`, then
-build again.
+makes a debug build in `.build/debug`. To update later: `git pull && git submodule update --init --recursive`,
+then build again.
 
 Elsewhere, install the same libraries under their own names (GTK 4.18 and libadwaita 1.7 or
 newer); `swiftly init` lists what Swift needs.

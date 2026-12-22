@@ -1,5 +1,14 @@
 // swift-tools-version:6.0
+import Foundation
 import PackageDescription
+
+/// The bridge bundle. Upstream moved the bridge into its own repository, signet-bridge, which it
+/// carries as the submodule `TaquitoBridge` (December 2026, after 0.9.26): the bundle is then
+/// `upstream/TaquitoBridge/dist/taquito-bridge.js`, checked out by `git submodule update --init
+/// --recursive`. An earlier pin has it in `upstream/Signet/Resources`. Either builds.
+let bridgeBundle = FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/upstream/TaquitoBridge/dist/taquito-bridge.js")
+    ? "upstream/TaquitoBridge/dist/taquito-bridge.js"
+    : "upstream/Signet/Resources/taquito-bridge.js"
 
 /// Upstream files that need macOS frameworks (JavaScriptCore's Objective-C API, AppKit, Core Image,
 /// Sparkle). Sources/SignetGTK/Platform has a replacement for each one the rest of the module
@@ -74,7 +83,7 @@ let package = Package(
             exclude: macOnly,
             sources: ["upstream/Signet/Models", "upstream/Signet/Services", "upstream/Signet/ViewModels", "Sources/SignetGTK"],
             resources: [
-                .copy("upstream/Signet/Resources/taquito-bridge.js"),
+                .copy(bridgeBundle),
                 .copy("upstream/Signet/Resources/tzel-shadownet-producer.json"),
                 .copy("upstream/docs/images/signet-256.png"),
                 // Help > Getting Started: upstream's copy of the book's chapter and the

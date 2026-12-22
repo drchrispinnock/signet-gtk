@@ -37,7 +37,7 @@ A scratch `HOME` keeps test runs out of the user's real `~/.signet`, `~/.signet_
 ## Commands
 
 ```sh
-git submodule update --init                      # after cloning
+git submodule update --init --recursive          # after cloning (upstream has the bridge as a submodule)
 swift build                                      # the app: .build/debug/signet-gtk
 DISPLAY=:1 .build/debug/signet-gtk
 swift build --build-tests && swift test --skip-build --no-parallel
@@ -499,7 +499,16 @@ and tagging happen only when asked.
   as upstream's code is not forked.
 - **The Taquito bridge is shared, never forked.** All chain access, signing, Ledger APDUs, Octez
   Connect and key encryption run in upstream's JavaScript bundle
-  (`upstream/Signet/Resources/taquito-bridge.js`, built from `TaquitoBridge/src`; since 0.9.16 on
-  octez.js and Octez Connect 5 rather than Taquito, though the names stay), embedded
-  unchanged. If the bridge needs a change, make it upstream.
+  (since 0.9.16 on octez.js and Octez Connect 5 rather than Taquito, though the names stay),
+  embedded unchanged. Since December 2026 (after upstream 0.9.26) the bridge is its own
+  repository, drchrispinnock/signet-bridge, which upstream carries as the submodule
+  `upstream/TaquitoBridge`; the bundle is `upstream/TaquitoBridge/dist/taquito-bridge.js` and its
+  README documents the host contract this port's `Platform/TaquitoBridge.swift` implements.
+  Earlier pins have it in `upstream/Signet/Resources`; `Package.swift` takes whichever exists
+  (`bridgeBundle`). SwiftPM caches the evaluated manifest, so the first build after moving the
+  pin across the split needs `swift build --manifest-cache none` (or a fresh `.build`). The
+  version upstream pins is the one its Swift expects, so never pin signet-bridge separately
+  here. The bridge exports `signingCalls()`, and upstream's `TaquitoBridgeTests` (compiled here
+  unchanged) checks `TaquitoBridge.signingCalls` against it. If the bridge needs a change, make
+  it in signet-bridge, then advance upstream's pin, then this one.
 - User-facing text says "account" for a `Wallet`; "wallet" means the whole key directory and the app.
